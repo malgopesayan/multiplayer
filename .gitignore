@@ -9,3 +9,7 @@ __pycache__/
 *.pyc
 serviceAccount*.json
 firebase-admin*.json
+
+frontend/public/models/*.glb
+frontend/public/models/*.tmp
+frontend/public/models/manifest.json
