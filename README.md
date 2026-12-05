@@ -45,3 +45,6 @@ GitHub Actions runs these checks when enabled. A manual two-browser 3D smoke tes
 
 ## Deployment
 Build frontend with npm run build and serve dist/ using Firebase Hosting or static hosting. Deploy backend as a long-running single-worker ASGI service with HTTPS/WSS; set VITE_API_URL to that backend URL at build time. Firebase Hosting alone cannot host the Python server. See .env examples.
+
+## Version 2: handling and living city
+Camera-relative walking, acceleration, jump/gravity, directional motorcycle steering, throttle/reverse/brake, collision substeps, rain speed reduction and tyre punctures. Press C to recenter camera. Nine server-simulated NPCs patrol or staff venues; approach and select Talk. Gold map ring indicates active objective. Existing multiplayer and Firebase setup remain unchanged. Physics is still arcade, not rigid-body suspension; NPC dialogue remains scripted. Both Render services must deploy the same revision.

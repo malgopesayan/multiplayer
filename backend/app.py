@@ -5,10 +5,11 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
+from mechanics import step_player, make_bots, update_bots
 
 load_dotenv()
 MODE = os.getenv("AUTH_MODE", "local")
-ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+ORIGINS = [o.strip().rstrip("/") for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip()]
 PROJECT = os.getenv("FIREBASE_PROJECT_ID", "game-fcf84")
 log = logging.getLogger("bachelor")
 PLACES = {
@@ -51,6 +52,15 @@ class Player:
     yaw: float = 0
     move: tuple = (0,0,False)
     input_at: float = 0
+    vx: float = 0
+    vz: float = 0
+    speed: float = 0
+    y: float = 0
+    vy: float = 0
+    steer: float = 0
+    drive: tuple | None = None
+    jump: bool = False
+    punctured: bool = False
     bike: int | None = None
     wallet: int = 500
     health: int = 100
@@ -71,7 +81,7 @@ class Player:
 
     def public(self):
         return dict(id=self.uid,name=self.name,color=self.color,x=round(self.x,2),z=round(self.z,2),yaw=self.yaw,
-          bike=self.bike,health=self.health,energy=self.energy,wallet=self.wallet,intox=self.intox,ready=self.ready,
+          bike=self.bike,y=round(self.y,3),speed=round(self.speed,2),steer=round(self.steer,2),vx=round(self.vx,2),vz=round(self.vz,2),punctured=self.punctured,health=self.health,energy=self.energy,wallet=self.wallet,intox=self.intox,ready=self.ready,
           connected=self.connected,emote=self.emote if self.emote_until>time.monotonic() else "",relationship=self.relationship)
 
 @dataclass
@@ -91,12 +101,13 @@ class Room:
     seen: list = field(default_factory=list)
     recap: dict | None = None
     chat: list = field(default_factory=list)
+    bots: list = field(default_factory=make_bots)
 
     def snapshot(self):
         elapsed = max(0,time.monotonic()-self.start) if self.start else 0
         minute = 1260 + min(540,int(elapsed/5))
         return dict(type="state", code=self.code, host=self.host, phase=self.phase, adult=self.adult, mode=self.mode,
-                    clock=minute%1440, players=[p.public() for p in self.players.values()], bikes=self.bikes,
+                    clock=minute%1440, players=[p.public() for p in self.players.values()], bikes=[dict(b) for b in self.bikes],bots=[{k:v for k,v in b.items() if k not in ("route","index","pause")} for b in self.bots],
                     event=self.event, completed=self.completed, recap=self.recap, chat=self.chat[-30:])
 
 def send(p,msg):
@@ -117,18 +128,21 @@ def near(p,place, radius=8):
     x,z,_=PLACES[place]
     return math.hypot(p.x-x,p.z-z)<=radius
 
-def blocked(x,z):
-    return abs(x)>59 or abs(z)>59 or any(abs(x-a)<w and abs(z-b)<h for a,b,w,h in BLOCKS)
+def blocked(x,z,radius=.35):
+    return abs(x)>59-radius or abs(z)>59-radius or any(abs(x-a)<w+radius and abs(z-b)<h+radius for a,b,w,h in BLOCKS)
 
 def mount(room,p):
     if p.bike is not None:
-        b=room.bikes[p.bike]; b["rider"]=None; p.bike=None
+        b=room.bikes[p.bike]
+        if abs(p.speed)>2: return "Brake before dismounting."
+        b["rider"]=None; p.bike=None; p.speed=p.vx=p.vz=p.steer=0; p.drive=None; b.update(speed=0,steer=0)
         return "Parked your bike."
     candidates=[b for b in room.bikes if b["rider"] is None and math.hypot(b["x"]-p.x,b["z"]-p.z)<4]
     if not candidates: return "Move closer to a free motorcycle."
     if p.intox>=30: return "Too intoxicated to ride. Rest or arrange a safe ride."
     b=min(candidates,key=lambda b:math.hypot(b["x"]-p.x,b["z"]-p.z))
-    b["rider"]=p.uid; p.bike=b["id"]; p.x=b["x"]; p.z=b["z"]
+    b["rider"]=p.uid; p.bike=b["id"]; p.x=b["x"]; p.z=b["z"]; p.yaw=b["yaw"]
+    p.y=p.vy=p.speed=p.vx=p.vz=p.steer=0; p.drive=None
     return "Bike mounted. Ride safely!"
 
 def complete_event(room,p,place):
@@ -154,6 +168,7 @@ def action(room,p,place,choice):
     if place=="police" and choice=="documents":
         complete_event(room,p,place); return "Officer: Documents checked. Ride safely."
     if place=="garage" and choice=="repair":
+        for member in room.players.values(): member.punctured=False
         complete_event(room,p,place); emote("repair"); return "Mechanic: Bike repaired, boss!"
     if place=="tea" and choice in ("calm","spar"):
         if choice=="spar":
@@ -208,35 +223,33 @@ def tick(room, dt, now):
         room.host=next((p.uid for p in room.players.values() if p.connected),next(iter(room.players),""))
     if room.phase!="playing": return
     for p in room.players.values():
-        if not p.connected or now-p.input_at>0.4: continue
-        x,z,sprint=p.move
-        length=math.hypot(x,z)
-        if length<.01: continue
-        x/=max(1,length); z/=max(1,length)
-        speed=(14 if p.bike is not None else (6 if sprint else 3.8))
-        nx=p.x+x*speed*dt; nz=p.z+z*speed*dt
-        if blocked(nx,p.z): nx=p.x
-        if blocked(nx,nz): nz=p.z
-        p.distance+=math.hypot(nx-p.x,nz-p.z); p.x=nx; p.z=nz
-        p.yaw=math.atan2(x,z)
+        if not p.connected or now-p.input_at>0.5:
+            p.move=(0,0,False); p.drive=(0,0,True) if p.bike is not None else None; p.jump=False
+        step_player(p,dt,blocked, bool(room.event and room.event["id"]=="rain"))
         if p.bike is not None:
-            room.bikes[p.bike].update(x=p.x,z=p.z,yaw=p.yaw)
+            room.bikes[p.bike].update(x=p.x,z=p.z,yaw=p.yaw,speed=p.speed,steer=p.steer)
+    update_bots(room.bots,dt,blocked)
     if room.event is None and now>=room.next_event:
         options=[e for e in EVENTS if e[0] not in room.seen] or EVENTS
         key,place,title,desc=random.choice(options); room.seen.append(key)
         room.event={"id":key,"place":place,"title":title,"description":desc}
+        if key=="puncture":
+            rider=next((a for a in room.players.values() if a.bike is not None),None)
+            if rider: rider.punctured=True
         notify(room,title+" — "+desc)
-    if room.event and room.event["id"]=="rain": pass
     if room.mode=="night" and now-room.start>=2700: finish(room)
 
 async def loop():
+    previous=time.monotonic(); accumulator=0; frame=0
     while True:
-        now=time.monotonic()
-        for code,room in list(rooms.items()):
-            tick(room,.05,now)
-            if not room.players: del rooms[code]
-            else: broadcast(room)
-        await asyncio.sleep(.05)
+        now=time.monotonic(); accumulator+=min(.25,now-previous); previous=now
+        while accumulator>=.05:
+            frame+=1; accumulator-=.05
+            for code,room in list(rooms.items()):
+                tick(room,.05,now)
+                if not room.players: del rooms[code]
+                elif frame%2==0 or room.phase!="playing": broadcast(room)
+        await asyncio.sleep(.012)
 
 @asynccontextmanager
 async def lifespan(app):
@@ -254,8 +267,10 @@ async def lifespan(app):
 
 app=FastAPI(title="Bachelor Nights",lifespan=lifespan)
 app.add_middleware(CORSMiddleware,allow_origins=ORIGINS,allow_methods=["GET","POST"],allow_headers=["*"])
+@app.get("/")
+def root(): return {"game":"Bachelor Nights","version":"2.0","health":"/health"}
 @app.get("/health")
-def health(): return {"ok":True,"auth":MODE,"rooms":len(rooms)}
+def health(): return {"ok":True,"auth":MODE,"rooms":len(rooms),"version":"2.0"}
 @app.post("/guest")
 def guest(body:Guest):
     if MODE!="local": raise HTTPException(403,"Use Firebase Authentication")
@@ -338,11 +353,20 @@ async def socket(ws:WebSocket):
                     x=float(data.get("x",0)); z=float(data.get("z",0))
                     if not math.isfinite(x) or not math.isfinite(z): continue
                     p.move=(max(-1,min(1,x)),max(-1,min(1,z)),bool(data.get("sprint"))); p.input_at=now
+                    if "throttle" in data and "steer" in data:
+                        throttle=float(data["throttle"]); steer=float(data["steer"])
+                        if math.isfinite(throttle) and math.isfinite(steer): p.drive=(max(-1,min(1,throttle)),max(-1,min(1,steer)),bool(data.get("brake")))
+                    else: p.drive=None
+                    if data.get("jump") is True: p.jump=True
                 except (ValueError,TypeError): continue
-            elif room.phase=="playing" and t in ("mount","action","finish") and now-p.last_action>.35:
+            elif room.phase=="playing" and t in ("mount","action","finish","talk") and now-p.last_action>.35:
                 p.last_action=now
                 if t=="mount": msg=mount(room,p)
                 elif t=="action": msg=action(room,p,str(data.get("place","")),str(data.get("choice","")))
+                elif t=="talk":
+                    bot=next((b for b in room.bots if b["id"]==data.get("id") and math.hypot(b["x"]-p.x,b["z"]-p.z)<5),None)
+                    msg=(bot["name"]+": "+bot["line"]) if bot else "Move closer to a character to talk."
+                    if bot: bot["pause"]=2
                 elif p.uid==room.host and all(near(a,"hill",12) for a in room.players.values() if a.connected):
                     finish(room); msg="A night to remember."
                 else: msg="Only the host can finish when everyone is at the hilltop."

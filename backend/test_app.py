@@ -56,3 +56,17 @@ def test_real_websocket_lobby():
                     state=receive_type(one,"state")
                     if next(p for p in state["players"] if p["id"]==b["uid"])["x"]>2.0: break
                 assert next(p for p in state["players"] if p["id"]==b["uid"])["x"]>2.0
+
+def test_v2_physics_and_bots():
+    from mechanics import step_player,make_bots,update_bots
+    p=Player("a","A","#fff")
+    p.move=(0,1,False); step_player(p,.05,blocked)
+    assert 0<p.speed<4.2
+    p.jump=True; step_player(p,.05,blocked); assert p.y>0
+    p.bike=0; p.drive=(1,0,False); p.speed=0
+    for _ in range(10): step_player(p,.05,blocked)
+    assert 3<p.speed<5
+    yaw=p.yaw; p.drive=(1,1,False); step_player(p,.05,blocked); assert p.yaw!=yaw
+    speed=p.speed; p.drive=(0,0,True); step_player(p,.05,blocked); assert p.speed<speed
+    bots=make_bots(); z=bots[0]["z"]; update_bots(bots,.05,blocked)
+    assert len(bots)==9 and bots[0]["z"]!=z
