@@ -22,7 +22,7 @@ export class NightAudio{
  private settings=readSound();
  private zone:Zone="lobby";
  private step=0;private nextBeat=0;private nextStep=0;private nextNature=0;private nextTraffic=0;
- private lastEvent="";private lastComplete=0;private lastEmote="";private lastBike=false;private lastHealth=100;private airborne=false;private lastSpeed=0;
+ private lastMission=-1;private nextVenue=0;private lastEvent="";private lastComplete=0;private lastEmote="";private lastBike=false;private lastHealth=100;private airborne=false;private lastSpeed=0;
  private active=false;private trackPhase="";private lastChat="";
  async unlock(){
   try{
@@ -119,8 +119,9 @@ export class NightAudio{
    }
   }
   this.engines.forEach((e,i)=>{const p=engineList[i],v=p?.speed||0;const rpm=39+v*6.8;const gear=Math.floor(v/5);const f=rpm-gear*10;e.osc.frequency.setTargetAtTime(f,t,.08);e.harm.frequency.setTargetAtTime(f*2.02,t,.08);e.filter.frequency.setTargetAtTime(145+v*31,t,.12);e.gain.gain.setTargetAtTime(p?(p.local?.10+v*.006:(.075+v*.003)*Math.max(0,1-p.distance/28)):0,t,.12);e.pan.pan.setTargetAtTime(p?.pan||0,t,.1)});
-  if(!me||!state){this.active=false;this.lastEvent="";this.lastEmote="";this.lastChat="";return}
+  if(!me||!state){this.active=false;this.lastMission=-1;this.lastEvent="";this.lastEmote="";this.lastChat="";return}
   if(!this.active){this.active=true;this.lastComplete=state.completed;this.lastEvent=state.event?.id||"";this.lastHealth=me.health;this.lastBike=me.bike!=null;this.lastSpeed=0;this.airborne=false;this.lastEmote="";this.nextStep=t;this.nextNature=t+2;this.nextTraffic=t+5}
+  const mission=state.missionsDone||0;if(this.lastMission>=0&&mission>this.lastMission)this.cue("success");this.lastMission=mission;
   const event=state.event?.id||"";if(event&&event!==this.lastEvent){this.cue(event==="police"?"police":"event")}this.lastEvent=event;
   if(state.completed>this.lastComplete)this.cue("success");this.lastComplete=state.completed;
   if((me.bike!=null)!==this.lastBike)this.cue(me.bike!=null?"mount":"dismount");this.lastBike=me.bike!=null;
@@ -130,6 +131,7 @@ export class NightAudio{
   if(this.settings.enabled&&!document.hidden){
    if(me.bike==null&&!up&&speed>.6&&t>=this.nextStep){this.noise(t,.14,.105,zone==="forest"?440:300,"bandpass");this.tone(t,90,.09,.05,"sine",this.fx!,45);this.nextStep=t+clamp(1.3/speed,.19,.5)}
    if(t>=this.nextNature&&(zone==="forest"||zone==="hill")){const p=Math.random()*1.4-.7;for(let i=0;i<3;i++)this.tone(t+i*.09,2900+i*180,.075,.036,"sine",this.ambience!,3200+i*80,.012,p);this.nextNature=t+2+Math.random()*4}
+   if(t>=this.nextVenue&&(zone==="club"||zone==="cafe"||zone==="hill")){const pan=Math.random()*1.4-.7;if(zone==="club"){for(let i=0;i<3;i++)this.noise(t+i*.09,.17,.085,1000+i*300,"bandpass",this.ambience!,pan);this.tone(t,110,.45,.045,"triangle",this.ambience!,74,.02,pan)}else if(zone==="cafe"){this.tone(t,1450,.12,.042,"sine",this.ambience!,1270,.012,pan);this.noise(t+.13,.3,.05,450,"bandpass",this.ambience!,pan)}else{this.noise(t,.23,.07,1800,"highpass",this.ambience!,pan)}this.nextVenue=t+1.5+Math.random()*3}
    if(t>=this.nextTraffic&&zone==="street"){const p=Math.random()>.5?.75:-.75;this.noise(t,1.1,.09,360,"lowpass",this.ambience!,p);this.tone(t,180,.8,.018,"triangle",this.ambience!,95,.2,p);this.nextTraffic=t+5+Math.random()*9}
   }
   const msg=state.chat[state.chat.length-1];const key=msg?state.chat.length+":"+msg.name+":"+msg.text:"";

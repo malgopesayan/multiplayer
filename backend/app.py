@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 from mechanics import step_player, make_bots, update_bots
 from social import add_social_bots, social_action, fight_action, tick_social, public_social
+from missions import current as current_mission, advance as advance_mission, track_ride
 
 load_dotenv()
 MODE = os.getenv("AUTH_MODE", "local")
@@ -107,6 +108,8 @@ class Room:
     event: dict | None = None
     next_event: float = 0
     completed: int = 0
+    mission_index: int = 0
+    mission_ride: float = 0
     seen: list = field(default_factory=list)
     recap: dict | None = None
     chat: list = field(default_factory=list)
@@ -117,7 +120,7 @@ class Room:
         minute = 1260 + min(540,int(elapsed/5))
         return dict(type="state", code=self.code, host=self.host, phase=self.phase, adult=self.adult, mode=self.mode,
                     clock=minute%1440, players=[p.public() for p in self.players.values()], bikes=[dict(b) for b in self.bikes],bots=[{**{k:v for k,v in b.items() if k not in ("route","index","pause","target","emote_until")},"emote":b.get("emote","") if b.get("emote_until",0)>time.monotonic() else ""} for b in self.bots],
-                    event=self.event, completed=self.completed, recap=self.recap, chat=self.chat[-30:])
+                    event=self.event, completed=self.completed, mission=current_mission(self),missionsDone=self.mission_index,recap=self.recap, chat=self.chat[-30:])
 
 def send(p,msg):
     if p.queue is not None:
@@ -174,12 +177,13 @@ def action(room,p,place,choice):
         if not buy({"chai":15,"food":40,"smoke":20}[choice]): return "Not enough virtual cash."
         if choice=="chai": p.tea+=1
         if choice!="smoke": p.energy=min(100,p.energy+15)
+        advance_mission(room,p,place,choice)
         emote(choice); return "Chaiwala: Arre bhai, welcome back!"
     if place=="police" and choice=="documents":
-        complete_event(room,p,place); return "Officer: Documents checked. Ride safely."
+        complete_event(room,p,place); advance_mission(room,p,place,choice); return "Officer: Documents checked. Ride safely."
     if place=="garage" and choice=="repair":
         for member in room.players.values(): member.punctured=False
-        complete_event(room,p,place); emote("repair"); return "Mechanic: Bike repaired, boss!"
+        complete_event(room,p,place); advance_mission(room,p,place,choice); emote("repair"); return "Mechanic: Bike repaired, boss!"
     if place=="tea" and choice in ("calm","spar"):
         if choice=="spar":
             p.health=max(40,p.health-5); emote("spar")
@@ -187,17 +191,22 @@ def action(room,p,place,choice):
     if place=="cafe" and choice in ("meet","date","propose"):
         npc=next((b for b in room.bots if b["name"]=="Aisha"),None)
         return social_action(room,p,npc["id"],"talk" if choice=="meet" else choice,blocked) if npc else "Aisha is unavailable."
-    if place=="club" and choice=="dance": emote("dance"); return "Dance floor unlocked!"
+    if place=="cafe" and choice=="coffee":
+        if not buy(25): return "Not enough virtual cash."
+        advance_mission(room,p,place,choice); emote("chai"); return "Enjoy your coffee and the night view!"
+    if place=="club" and choice=="dance":
+        advance_mission(room,p,place,choice); emote("dance"); return "Dance floor unlocked!"
     if place=="club" and choice=="drink":
         if not buy(50): return "Not enough virtual cash."
         p.intox=min(100,p.intox+25); emote("drink"); return "Take a break before riding again."
     if place in ("club","home") and choice=="rest":
         p.intox=max(0,p.intox-35); p.energy=min(100,p.energy+25); p.health=min(100,p.health+10)
-        if place=="home": complete_event(room,p,place)
+        if place=="home": complete_event(room,p,place); advance_mission(room,p,place,choice)
         emote("rest"); return "Rested and recovered."
     if place=="forest" and choice=="explore":
-        complete_event(room,p,place); emote("wave"); return "It was only an owl. The gang laughs!"
-    if place=="hill" and choice=="bonfire": emote("dance"); return "Bonfire lit. Enjoy the view!"
+        complete_event(room,p,place); advance_mission(room,p,place,choice); emote("wave"); return "It was only an owl. The gang laughs!"
+    if place=="hill" and choice=="bonfire":
+        advance_mission(room,p,place,choice); emote("dance"); return "Bonfire lit. Enjoy the view!"
     return "That action is unavailable here."
 
 async def persist(room):
@@ -211,7 +220,7 @@ async def persist(room):
 def finish(room):
     if room.phase!="playing": return
     room.phase="finished"; room.event=None
-    room.recap={"friends":len(room.players),"challenges":room.completed,"players":[
+    room.recap={"friends":len(room.players),"challenges":room.completed,"missions":room.mission_index,"players":[
         {"name":p.name,"distance":round(p.distance),"chai":p.tea,"dates":p.dates,"helped":p.helped,"cash":p.wallet,"fights":p.fights_won,"hangouts":p.hangouts,"peaceful":p.peaceful}
         for p in room.players.values()]}
     asyncio.create_task(persist(room))
@@ -227,7 +236,9 @@ def tick(room, dt, now):
     for p in room.players.values():
         if not p.connected or now-p.input_at>0.5:
             p.move=(0,0,False); p.drive=(0,0,True) if p.bike is not None else None; p.jump=False
+        before=p.distance
         step_player(p,dt,blocked, bool(room.event and room.event["id"]=="rain"))
+        if p.connected: track_ride(room,p,p.distance-before)
         if p.bike is not None:
             room.bikes[p.bike].update(x=p.x,z=p.z,yaw=p.yaw,speed=p.speed,steer=p.steer)
     update_bots([b for b in room.bots if not b.get("partner") and not b.get("target") and not b["id"].startswith("rival-")],dt,blocked)
