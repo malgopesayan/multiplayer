@@ -37,3 +37,12 @@ def test_boyfriend_encounter_and_fight():
 def test_deescalation():
     r,p,b=setup("Riya");social_action(r,p,b["id"],"talk",blocked,10);social_action(r,p,b["id"],"propose",blocked,14)
     fight_action(r,p,"calm",15);assert p.peaceful==1 and p.encounter is None
+
+
+def test_dialogue_choice_and_greeting():
+    from social import dialogue_choice
+    assert dialogue_choice("Hi, how are you?")=="talk"
+    assert dialogue_choice("Would you like coffee?")=="date"
+    assert dialogue_choice("I love you")=="propose"
+    r,p,b=setup("Aisha")
+    assert "Hi!" in social_action(r,p,b["id"],"talk",blocked,10)

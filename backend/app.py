@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 from mechanics import step_player, make_bots, update_bots
-from social import add_social_bots, social_action, fight_action, tick_social, public_social
+from social import add_social_bots, social_action, fight_action, tick_social, public_social, dialogue_choice
 from missions import current as current_mission, advance as advance_mission, track_ride
 
 load_dotenv()
@@ -375,19 +375,34 @@ async def socket(ws:WebSocket):
                 except (ValueError,TypeError): continue
             elif room.phase=="playing" and t in ("mount","action","finish","talk","social","fight") and now-p.last_action>.35:
                 p.last_action=now
+                speaker=None; reaction=None
                 if t=="mount": msg=mount(room,p)
                 elif t=="action": msg=action(room,p,str(data.get("place","")),str(data.get("choice","")))
-                elif t=="social": msg=social_action(room,p,str(data.get("id","")),str(data.get("choice","")),blocked,now)
+                elif t=="social":
+                    ident=str(data.get("id","")); choice=str(data.get("choice",""))
+                    if choice=="say": choice=dialogue_choice(data.get("text",""))
+                    npc=next((b for b in room.bots if b["id"]==ident and b.get("social")),None)
+                    old_status=p.bonds.get(ident,{}).get("status")
+                    msg=social_action(room,p,ident,choice,blocked,now)
+                    if npc and msg.startswith(npc["name"]+":"):
+                        speaker=npc["name"]
+                        new_status=p.bonds.get(ident,{}).get("status")
+                        if choice=="propose" and new_status!=old_status and new_status in ("accepted","rejected","slap","taken"): reaction=new_status
                 elif t=="fight": msg=fight_action(room,p,str(data.get("choice","")),now)
                 elif t=="talk":
                     bot=next((b for b in room.bots if b["id"]==data.get("id") and math.hypot(b["x"]-p.x,b["z"]-p.z)<5),None)
                     msg=(bot["name"]+": "+bot["line"]) if bot else "Move closer to a character to talk."
                     if bot and bot.get("social"): msg=social_action(room,p,bot["id"],"talk",blocked,now)
                     elif bot: bot["pause"]=2
+                    if bot and msg.startswith(bot["name"]+":"): speaker=bot["name"]
                 elif p.uid==room.host and all(near(a,"hill",12) for a in room.players.values() if a.connected):
                     finish(room); msg="A night to remember."
                 else: msg="Only the host can finish when everyone is at the hilltop."
-                send(p,{"type":"notice","text":msg})
+                if t=="fight" and msg.startswith("Vikram:"): speaker="Vikram"
+                if t=="action" and ":" in msg:
+                    prefix=msg.split(":",1)[0]
+                    if prefix in ("Chaiwala","Officer","Mechanic","Aisha"): speaker=prefix
+                send(p,{"type":"notice","text":msg,**({"speaker":speaker} if speaker else {}),**({"reaction":reaction} if reaction else {})})
     except WebSocketDisconnect: pass
     except Exception as exc:
         if task is None:

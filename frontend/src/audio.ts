@@ -1,8 +1,8 @@
 // Original procedural score and effects. No recordings, samples or third-party songs.
 import type {State} from "./types";
-export type SoundSettings={enabled:boolean;music:boolean;volume:number};
+export type SoundSettings={enabled:boolean;music:boolean;volume:number;voice?:boolean};
 export function readSound():SoundSettings{
- try{const v=JSON.parse(localStorage.getItem("night-audio")||"{}");return {enabled:v.enabled!==false,music:v.music!==false,volume:typeof v.volume==="number"&&Number.isFinite(v.volume)?Math.max(0,Math.min(1,v.volume)):.55}}catch{return {enabled:true,music:true,volume:.55}}
+ try{const v=JSON.parse(localStorage.getItem("night-audio")||"{}");return {enabled:v.enabled!==false,music:v.music!==false,voice:v.voice!==false,volume:typeof v.volume==="number"&&Number.isFinite(v.volume)?Math.max(0,Math.min(1,v.volume)):.55}}catch{return {enabled:true,music:true,volume:.55}}
 }
 const hz=(note:number)=>440*Math.pow(2,(note-69)/12);
 const clamp=(n:number,a=0,b=1)=>Math.max(a,Math.min(b,n));
@@ -83,6 +83,9 @@ export class NightAudio{
   if(kind==="click"){this.tone(t,510,.055,.055,"sine");return}
   if(kind==="message"){this.tone(t,660,.09,.07,"sine");this.tone(t+.09,880,.13,.05);return}
   if(kind==="start"){[45,52,57,60,64].forEach((n,i)=>this.tone(t+i*.09,hz(n),.5,.12,"triangle"));return}
+  if(kind==="proposal-accepted"){[60,64,67,72,76,79].forEach((n,i)=>this.tone(t+i*.085,hz(n),.68,.09,"sine"));return}
+  if(kind==="proposal-rejected"){this.tone(t,380,.25,.13,"triangle",this.fx!,150);return}
+  if(kind==="proposal-rival"){this.tone(t,130,.42,.17,"sawtooth",this.fx!,45,.02);this.noise(t+.05,.2,.12,200,"lowpass");return}
   if(kind==="event"){this.tone(t,250,.18,.16,"triangle",this.fx!,330);this.tone(t+.2,440,.24,.12);return}
   if(kind==="success"||kind==="victory"){[60,64,67,72].forEach((n,i)=>this.tone(t+i*.10,hz(n),.42,.12,"sine"));return}
   if(kind==="horn"){this.tone(t,320,.38,.15,"triangle");this.tone(t,410,.38,.07,"sine");return}

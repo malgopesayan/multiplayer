@@ -32,7 +32,7 @@ export class Game{
   engine.setHardwareScalingLevel(Math.max(1,window.devicePixelRatio/1.5));
   const scene=this.scene=new Scene(engine);
   const quality=readQuality();this.models=new Models(scene,quality);engine.setHardwareScalingLevel(quality==="low"?Math.max(1.5,window.devicePixelRatio):quality==="high"?Math.max(1,window.devicePixelRatio/1.8):Math.max(1,window.devicePixelRatio/1.3));
-  const glow=quality==="low"?null:new GlowLayer("neon-glow",scene,{mainTextureRatio:.5,blurKernelSize:32});if(glow)glow.intensity=.35;
+  const glow=quality==="low"?null:new GlowLayer("neon-glow",scene,{mainTextureRatio:.5,blurKernelSize:32});if(glow)glow.intensity=.22;
   scene.clearColor=new Color4(.035,.055,.12,1);
   scene.fogMode=Scene.FOGMODE_LINEAR;scene.fogStart=65;scene.fogEnd=135;scene.fogColor=new Color3(.035,.055,.12);
   const camera=this.camera=new ArcRotateCamera("follow",-Math.PI/2,1.23,6.8,new Vector3(0,1.4,0),scene);
@@ -43,7 +43,7 @@ export class Game{
   const sun=new DirectionalLight("sun",new Vector3(-.5,-1,.4),scene);sun.intensity=.45;sun.diffuse=new Color3(1,.82,.65);
   sun.position=new Vector3(20,35,-20);sun.shadowMinZ=1;sun.shadowMaxZ=120;
   const shadows=quality==="high"?new ShadowGenerator(1024,sun):null;if(shadows){shadows.usePercentageCloserFiltering=true;shadows.bias=.001;shadows.normalBias=.03;}
-  const streetLights:PointLight[]=[];for(let i=0;i<2;i++){const l=new PointLight("near-lamp-"+i,new Vector3(0,5,0),scene);l.diffuse=new Color3(1,.72,.38);l.intensity=12;l.range=15;l.setEnabled(quality!=="low");streetLights.push(l)}
+  const streetLights:PointLight[]=[];for(let i=0;i<2;i++){const l=new PointLight("near-lamp-"+i,new Vector3(0,5,0),scene);l.diffuse=new Color3(1,.72,.38);l.intensity=2.7;l.range=15;l.setEnabled(quality!=="low");streetLights.push(l)}
   const venueLight=new PointLight("venue-light",new Vector3(0,4,0),scene);venueLight.range=17;venueLight.intensity=0;venueLight.setEnabled(quality!=="low");
   const materials=new Map<string,StandardMaterial>();
   const mat=(hex:string,glow=false)=>{const key=hex+glow;let m=materials.get(key);if(!m){m=new StandardMaterial(key,scene);m.diffuseColor=Color3.FromHexString(hex);m.specularColor=Color3.Black();if(glow)m.emissiveColor=m.diffuseColor.scale(.8);materials.set(key,m)}return m};
@@ -95,6 +95,8 @@ export class Game{
    if(p.id!=="home"){const stall=new TransformNode("venue-props-"+p.id,scene);stall.position.set(p.x+2,0,p.z+2);const fallback=box("counter",0,.65,0,2,1.3,1,"#805c48",stall);if(p.id==="tea"){const legs=[-1,1].flatMap(a=>[-1,1].map(b=>box("canopy-post",a*1.2,1.3,b*.65,.07,2.6,.07,"#5b4336",stall)));const roof=box("awning",0,2.6,0,2.7,.12,1.7,"#ac4939",stall);void this.models.attach("stall",stall).then(m=>{if(m){fallback.setEnabled(false);legs.forEach(n=>n.setEnabled(false));roof.setEnabled(false)}})}for(const d of [-1,1]){box("bench",p.x+d*3,.35,p.z+1,1.5,.18,.7,"#9c714c");box("bench-back",p.x+d*3,.65,p.z+.72,1.5,.5,.12,"#825d42")}}
    if(p.id==="hill"){for(let j=0;j<5;j++)box("logs",p.x+Math.cos(j*1.26),.25,p.z+Math.sin(j*1.26),.6,.5,.6,"#80502c");sphere("bonfire",p.x,.8,p.z,1,"#ff8739")}
   }
+  // Static furniture with no network simulation, beside the road.
+  for(const v of PLACES.filter(v=>["tea","cafe","club","home"].includes(v.id))){for(const side of [-1,1]){const xx=v.x+side*6.2,zz=v.z-2.2;const t=new TransformNode("outdoor-table",scene);t.position.set(xx,0,zz);box("table-top",0,.78,0,1.15,.12,.8,"#756353",t);for(const x of [-.43,.43])for(const z of [-.26,.26])box("table-leg",x,.37,z,.08,.74,.08,"#424b52",t);for(const d of [-1,1]){box("chair",0,.43,d*.78,.5,.12,.48,"#79695b",t);box("chair-back",0,.72,d*1,.5,.5,.08,"#79695b",t);for(const x of [-.18,.18])box("chair-leg",x,.2,d*.78,.06,.4,.06,"#424b52",t)}for(let j=0;j<2;j++)box("cup",j*.27-.15,.9,0,.12,.16,.12,"#d8c7a0",t);box("bin",xx,.45,zz-1.9,.44,.9,.45,"#556762");}}
   // Decorative skyline outside the authoritative playable boundary.
   for(let i=0;i<10;i++){const x=-55+i*12,z=-65;const h=8+(i*7)%15;box("skyline",x,h/2,z,9,h,7,"#273746");for(let row=1;row<h/2;row++)for(const offset of [-2.4,0,2.4])if((row+i)%3!==0)box("distant-window",x+offset,row*2,z+3.55,.8,.85,.08,"#eac587",undefined,true)}
   const backdrop=new TransformNode("apartment-backdrop",scene);backdrop.position.set(-18,0,64);void this.models.attach("apartment",backdrop,.8);
@@ -126,7 +128,7 @@ export class Game{
   function makePlayer(id:string,color:string,name="",role="",gender=""){
    const root=new TransformNode(id,scene);const body=new TransformNode(id+"-fallback",scene);body.parent=root;humanFallback.set(root,body);
    const torso=MeshBuilder.CreateSphere("torso",{diameter:1,segments:12},scene);torso.parent=body;torso.position.set(0,1.28,0);torso.scaling.set(.54,.76,.32);torso.material=mat(color);sphere("head",0,1.89,0,.39,"#ba8969",body);sphere("hair",0,2.02,-.035,.37,"#302a30",body);box("neck",0,1.67,0,.17,.18,.16,"#ba8969",body);for(const a of [-1,1])sphere("eye",a*.07,1.92,.174,.035,"#383137",body);
-   const joints:TransformNode[]=[];for(const s of [-1,1]){const arm=new TransformNode("arm-joint",scene);arm.parent=body;arm.position.set(s*.43,1.65,0);box("arm",0,-.32,0,.22,.68,.22,color,arm);const leg=new TransformNode("leg-joint",scene);leg.parent=body;leg.position.set(s*.18,.98,0);box("leg",0,-.43,0,.28,.84,.3,"#33435a",leg);box("shoe",0,-.87,.1,.32,.2,.46,"#d0d5df",leg);joints.push(arm,leg)}limbs.set(root,joints);if(name)label(name,role,0,2.45,0,root);
+   const joints:TransformNode[]=[];for(const s of [-1,1]){const arm=new TransformNode("arm-joint",scene);arm.parent=body;arm.position.set(s*.43,1.65,0);box("arm",0,-.32,0,.22,.68,.22,color,arm);const leg=new TransformNode("leg-joint",scene);leg.parent=body;leg.position.set(s*.18,.98,0);box("leg",0,-.43,0,.28,.84,.3,"#33435a",leg);box("shoe",0,-.87,.1,.32,.2,.46,"#d0d5df",leg);joints.push(arm,leg)}limbs.set(root,joints);if(name)label(name,role,0,2.45,0,root).scaling.set(.68,.68,.68);
    const modelId=(gender==="female"||["Meera","Aisha"].includes(name))?"hiker":name==="Arjun"?"mechanic":"walker";void self.models.attach(modelId,root).then(m=>{if(m){humanModels.set(root,m);body.setEnabled(false);if(shadows)m.root.getChildMeshes().forEach(mesh=>shadows.addShadowCaster(mesh));}});
    return root;
   }
@@ -138,7 +140,7 @@ export class Game{
    }
    const tank=MeshBuilder.CreateSphere("fuel-tank",{diameter:1,segments:16},scene);tank.parent=fallback;tank.position.set(0,.86,.16);tank.scaling.set(.48,.4,.72);tank.material=mat(["#b54d3c","#d0b474","#406e92","#6b7679"][id%4]);box("engine",0,.54,0,.44,.34,.55,"#59606a",fallback);for(let i=0;i<5;i++)box("cooling-fin",0,.45+i*.05,0,.48,.018,.52,"#a0a6ac",fallback);box("seat",0,.96,-.32,.42,.12,.62,"#272936",fallback);box("handle",0,1.1,.65,.85,.09,.12,"#9ba4b3",fallback);sphere("headlight",0,.85,.78,.3,"#ffe7a6",fallback);box("tail",0,.89,-.83,.28,.1,.12,"#e54737",fallback,true);box("exhaust",.28,.37,-.26,.11,.12,.9,"#c1c6ca",fallback);void self.models.attach("bike",root).then(m=>{if(m){fallback.setEnabled(false);bikeModels.set(root,m);if(shadows)m.root.getChildMeshes().forEach(mesh=>shadows.addShadowCaster(mesh));}});return root;
   }
-  let lastLocal=0,lastPerf=0,slowFrames=0;let localZone="";
+  let lastLocal=0,lastPerf=0,slowFrames=0;let localZone="";let lastEncounter="";let lastCompanion="";let cinematicUntil=0;
   const cameraDistance=(desired:number)=>{const dir=new Vector3(Math.cos(camera.alpha)*Math.sin(camera.beta),Math.cos(camera.beta),Math.sin(camera.alpha)*Math.sin(camera.beta));for(let d=1.65;d<desired;d+=.3){const pos=camera.target.add(dir.scale(d));if(pos.y<6.5&&PLACES.some(p=>Math.abs(pos.x-p.x-9)<4.45&&Math.abs(pos.z-p.z-9)<4.45))return Math.max(1.6,d-.4)}return desired};
   engine.runRenderLoop(()=>{
    const s=state();if(s){
@@ -151,12 +153,12 @@ export class Game{
      node.rotation.z=p.emote==="stumble"?-.18:p.emote==="dance"?Math.sin(performance.now()/150)*.16:0;
      if(p.id===uid){
       const now=performance.now();this.lastYaw=p.yaw;const dt=Math.min(.07,engine.getDeltaTime()/1000);
-      const follow=1-Math.exp(-dt*9);camera.target=Vector3.Lerp(camera.target,new Vector3(node.position.x,1.35+node.position.y,node.position.z),follow);
+      const follow=1-Math.exp(-dt*9);const opponent=p.encounter?s.bots?.find(b=>b.id===p.encounter?.opponent):undefined;const companion=p.companion?s.bots?.find(b=>b.id===p.companion):undefined;const encounterId=p.encounter?.opponent||"";if(encounterId!==lastEncounter){lastEncounter=encounterId;if(opponent&&!this.pointerDown){const angle=Math.atan2(opponent.x-p.x,opponent.z-p.z);camera.alpha=Math.atan2(-Math.cos(angle),-Math.sin(angle))+.9;camera.beta=1.13}}if((p.companion||"")!==lastCompanion){lastCompanion=p.companion||"";if(companion)cinematicUntil=now+1700}const target=new Vector3(node.position.x,1.35+node.position.y,node.position.z);const focus=opponent||((now<cinematicUntil&&!this.pointerDown)?companion:undefined);if(focus&&Math.hypot(focus.x-p.x,focus.z-p.z)<7){target.x=target.x*.58+focus.x*.42;target.z=target.z*.58+focus.z*.42}camera.target=Vector3.Lerp(camera.target,target,follow);
       if(!this.pointerDown&&now>this.orbitUntil&&p.bike!==null&&Math.abs(p.speed||0)>1.5){const goal=Math.atan2(-Math.cos(p.yaw),-Math.sin(p.yaw));camera.alpha+=Math.atan2(Math.sin(goal-camera.alpha),Math.cos(goal-camera.alpha))*(1-Math.exp(-dt*2.6))}
-      const targetRadius=cameraDistance(this.zoom+(p.bike!==null?1.3:0));camera.radius+=(targetRadius-camera.radius)*(targetRadius<camera.radius?.35:follow);
+      const targetRadius=cameraDistance(opponent?Math.max(6.8,Math.min(9,this.zoom)):now<cinematicUntil&&!this.pointerDown?Math.min(this.zoom,5.1):this.zoom+(p.bike!==null?1.3:0));camera.radius+=(targetRadius-camera.radius)*(targetRadius<camera.radius?.35:follow);
       if(now-lastLocal>180){
        lastLocal=now;const nearest=PLACES.reduce((best,v)=>Math.hypot(v.x-p.x,v.z-p.z)<Math.hypot(best.x-p.x,best.z-p.z)?v:best,PLACES[0]);const near=Math.hypot(nearest.x-p.x,nearest.z-p.z)<18;localZone=near?nearest.id:"";
-       if(quality!=="low"){const lamps=lampPositions.slice().sort((a,b)=>Vector3.DistanceSquared(a,node!.position)-Vector3.DistanceSquared(b,node!.position));streetLights.forEach((l,i)=>l.position.copyFrom(lamps[i]));venueLight.position.set(nearest.x,4,nearest.z);venueLight.diffuse=localZone==="club"?new Color3(.65,.25,1):localZone==="forest"?new Color3(.4,.65,1):new Color3(1,.68,.39);venueLight.intensity=near?11:0;}
+       if(quality!=="low"){const lamps=lampPositions.slice().sort((a,b)=>Vector3.DistanceSquared(a,node!.position)-Vector3.DistanceSquared(b,node!.position));streetLights.forEach((l,i)=>l.position.copyFrom(lamps[i]));venueLight.position.set(nearest.x,4,nearest.z);venueLight.diffuse=localZone==="club"?new Color3(.65,.25,1):localZone==="forest"?new Color3(.4,.65,1):new Color3(1,.68,.39);venueLight.intensity=near?3.4:0;}
        pools.forEach((g,i)=>g.setEnabled(Math.hypot(PLACES[i].x-p.x,PLACES[i].z-p.z)<25));
        crowds.forEach(g=>g.root.setEnabled(Math.hypot(g.x-p.x,g.z-p.z)<(quality==="low"?16:24)));
       }

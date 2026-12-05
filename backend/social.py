@@ -71,10 +71,13 @@ def social_action(room,p,ident,choice,blocked,now=None):
     if s["status"] in ("rejected","ended","slap","taken"):return name+": I've made my choice. Have a good night."
     if choice=="talk":
         if now-s["last"]<3 and s["last"]!=0:return name+": Give me a moment."
+        first=s["status"]=="new"
         s["last"]=now;s["trust"]=min(5,s["trust"]+1)
         if s["status"]=="new":s["status"]="met"
         b["pause"]=4;bot_emote(b,"wave",now);emote(p,"wave",now)
-        return name+": "+line
+        if first: return name+": Hi! Nice to meet you. "+line
+        replies={"Aisha":["How is your night going?","The coffee here is really good."],"Meera":["Have you explored the hill yet?","Tell me about your adventures."],"Priya":["My friends and I are having a great time.","The city looks lovely tonight."],"Tara":["Hey! This beat is amazing!","Are you enjoying the DJ?"],"Naina":["Nice chatting with you.","I like a good conversation."],"Riya":["Vikram is meeting me later.","I am enjoying the chai here."]}
+        return name+": "+replies[name][s["trust"]%2]
     if choice=="date":
         if s["status"]!="met" or s["trust"]<2:return name+": Let's talk a little more first."
         if outcome!="open":
@@ -101,7 +104,7 @@ def social_action(room,p,ident,choice,blocked,now=None):
         if s["status"]!="dated" or s["trust"]<threshold:return name+": Let's take it slow. Have a date first."
         s["status"]="accepted";p.companion=b["id"];p.relationship="accepted";b["partner"]=p.uid
         emote(p,"heart",now,2);bot_emote(b,"heart",now,2)
-        return name+": Yes! Let's walk around the city together."
+        return name+": Oh wow! Yes! You made my night. Let's walk around the city together!"
     if choice=="hangout" and b.get("partner")==p.uid:
         emote(p,"dance",now,3);bot_emote(b,"dance",now,3);p.hangouts+=1;return name+": This is fun!"
     return "That interaction is unavailable."
@@ -122,6 +125,7 @@ def fight_action(room,p,choice,now=None):
     if choice=="punch":
         if dist(p,b)>2.7:return "Too far away. Move closer."
         if now-e["last_hit"]<.7:return "Wait for the next move."
+        p.yaw=math.atan2(b["x"]-p.x,b["z"]-p.z)
         e["last_hit"]=now;e["hp"]=max(0,e["hp"]-18);emote(p,"punch",now,.65);bot_emote(b,"stumble",now,.6)
         if e["hp"]==0:finish_fight(room,p,"won",now);return "You won the arcade fight. Vikram backs off."
         return "Hit landed."
@@ -167,3 +171,14 @@ def tick_social(room,dt,now,blocked):
 def public_social(p):
     e=p.encounter
     return dict(companion=p.companion,bonds={k:{"trust":v["trust"],"status":v["status"]} for k,v in p.bonds.items()},encounter=({"opponent":e["opponent"],"stage":e["stage"],"hp":e["hp"]} if e else None),fightResult=p.fight_result if time.monotonic()-p.fight_result_at<8 else "",fightsWon=p.fights_won,hangouts=p.hangouts)
+
+
+def dialogue_choice(text):
+    """Classify short typed dialogue locally, with no external LLM."""
+    import re
+    words=set(re.findall(r"[a-z]+",str(text).lower()[:160]))
+    if words & {"bye","goodbye"}: return "end"
+    if words & {"propose","proposal","marry","girlfriend"} or ("love" in words and "you" in words): return "propose"
+    if words & {"date","coffee","chai"}: return "date"
+    if words & {"dance","hangout"}: return "hangout"
+    return "talk"
