@@ -84,11 +84,11 @@ export class NightAudio{
   if(kind==="message"){this.tone(t,660,.09,.07,"sine");this.tone(t+.09,880,.13,.05);return}
   if(kind==="start"){[45,52,57,60,64].forEach((n,i)=>this.tone(t+i*.09,hz(n),.5,.12,"triangle"));return}
   if(kind==="event"){this.tone(t,250,.18,.16,"triangle",this.fx!,330);this.tone(t+.2,440,.24,.12);return}
-  if(kind==="success"){[60,64,67,72].forEach((n,i)=>this.tone(t+i*.10,hz(n),.42,.12,"sine"));return}
+  if(kind==="success"||kind==="victory"){[60,64,67,72].forEach((n,i)=>this.tone(t+i*.10,hz(n),.42,.12,"sine"));return}
   if(kind==="horn"){this.tone(t,320,.38,.15,"triangle");this.tone(t,410,.38,.07,"sine");return}
   if(kind==="mount"){this.noise(t,.15,.13,240);this.tone(t+.08,58,.24,.12,"triangle",this.fx!,105);return}
   if(kind==="dismount"){this.noise(t,.16,.12,600);return}
-  if(kind==="spar"||kind==="impact"){this.noise(t,.14,.30,160,"lowpass");this.tone(t,100,.16,.17,"sine",this.fx!,38);return}
+  if(kind==="spar"||kind==="impact"||kind==="punch"||kind==="slap"||kind==="stumble"){this.noise(t,.14,.30,160,"lowpass");this.tone(t,100,.16,.17,"sine",this.fx!,38);return}
   if(kind==="jump"){this.noise(t,.13,.09,850);return}
   if(kind==="land"){this.noise(t,.13,.15,250,"lowpass");return}
   if(kind==="chai"||kind==="food"||kind==="drink"){this.tone(t,1300,.12,.08,"sine");this.tone(t+.06,1850,.13,.045,"sine");this.noise(t+.11,.32,.08,620);return}
