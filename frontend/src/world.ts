@@ -40,7 +40,8 @@ export class Game{
   box("ground",0,-.2,0,120,.4,120,"#213333");
   const label=(name:string,sub:string,x:number,y:number,z:number,parent?:TransformNode)=>{
     const tex=new DynamicTexture("label-"+name,{width:512,height:128},scene,false);tex.hasAlpha=true;
-    const ctx=tex.getContext();ctx.clearRect(0,0,512,128);ctx.fillStyle="#101a2ddd";ctx.fillRect(8,8,496,112);ctx.fillStyle="#ffd58a";ctx.font="bold 34px sans-serif";ctx.textAlign="center";ctx.fillText(name,256,51);ctx.fillStyle="#c2d6df";ctx.font="24px sans-serif";ctx.fillText(sub,256,91);tex.update();
+    // DynamicTexture uses a browser canvas here; Babylon's portable interface omits textAlign.
+    const ctx=tex.getContext() as unknown as CanvasRenderingContext2D;ctx.clearRect(0,0,512,128);ctx.fillStyle="#101a2ddd";ctx.fillRect(8,8,496,112);ctx.fillStyle="#ffd58a";ctx.font="bold 34px sans-serif";ctx.textAlign="center";ctx.fillText(name,256,51);ctx.fillStyle="#c2d6df";ctx.font="24px sans-serif";ctx.fillText(sub,256,91);tex.update();
     const m=new StandardMaterial("sign-"+name,scene);m.diffuseTexture=tex;m.opacityTexture=tex;m.emissiveColor=Color3.White();m.disableLighting=true;m.backFaceCulling=false;
     const plane=MeshBuilder.CreatePlane("label",{width:parent?2.6:6,height:parent?.65:1.5},scene);plane.material=m;plane.position.set(x,y,z);if(parent)plane.parent=parent;plane.billboardMode=Mesh.BILLBOARDMODE_ALL;plane.isPickable=false;return plane;
   };
