@@ -1,3 +1,47 @@
-# Bachelor Nights
+# Bachelor Nights — Chai & Chaos
 
-Browser-based multiplayer night adventure. Initial repository.
+A lightweight desktop-first 3D browser multiplayer prototype. React + TypeScript + Babylon.js, Python FastAPI WebSockets, optional Firebase Authentication / Firestore. All artwork is original procedural geometry.
+
+## Start locally (no external credentials)
+Install Python 3.11+ and Node 20.19+ or 22.12+. In one terminal:
+```
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+python -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
+In another:
+```
+cd frontend
+npm install
+npm run dev
+```
+Open http://localhost:5173 in two independent browsers/private windows. Enter names, create a room, share the code, join, then host starts. For LAN testing, bind both servers to 0.0.0.0, set VITE_API_URL to the backend LAN address, and set ALLOWED_ORIGINS explicitly. Do not expose local guest mode to the public internet.
+
+## Firebase (production)
+The supplied Firebase web configuration is public client configuration, not a service-account credential. Copy frontend/.env.example to frontend/.env.local and set VITE_AUTH_MODE=firebase. In Firebase Console enable Anonymous Authentication and create Cloud Firestore. Deploy firestore.rules using Firebase CLI or the console. Set backend AUTH_MODE=firebase, FIREBASE_PROJECT_ID=game-fcf84, ALLOWED_ORIGINS to the exact website origins, and provide Application Default Credentials (GOOGLE_APPLICATION_CREDENTIALS points to a service account JSON kept OUTSIDE git, or use workload identity). Grant only required Firebase/Firestore permissions. Never put admin private keys into frontend or repository. Anonymous users can lose identity after browser data is cleared; account linking is future work. Firebase web API key alone does not grant server permissions. Disable local guest mode for public deployment. Firestore stores completed session recaps per user; live movement remains in server RAM. Firebase operations have not been verified against a live project.
+
+## Controls
+WASD / arrows: walk or drive. Shift: sprint. Drag mouse: orbit camera. E: open nearby interaction menu. F: mount or dismount nearby motorcycle. Use on-screen interaction buttons or mobile directional buttons. Chat with the room. Follow the minimap to apartment, chai stall, police post, cafe, club, garage, forest and hilltop. Host can finish at sunrise; game clock advances from 9 PM over 45 minutes. Random events start periodically after entry. All players must return to hilltop to finish early. Adult-themed fictional actions can be disabled by host at creation.
+
+## What's included
+Guest lobby, six-character room code, up to eight players, server-authoritative movement, simple collision, arcade bikes, shared world clock, chat, proximity interactions, tea and food, simulated adult activities, NPC date / proposal with acceptance or rejection, police encounter, puncture, rain, argument and optional sparring, hilltop finale, calculated recap, reconnect with same tab identity, basic responsive controls, Firebase integration for identity and session history.
+
+## Scope and limitations
+This is a first playable prototype, not a finished GTA-scale game. No full interiors, rigged character animation, physical suspension, proximity voice, cars, passengers, external AI, long-term account linking, matchmaking, advanced anti-cheat or scalable room sharding yet. Simplified physics and NPC dialogue are rule-based. No Havok dependency is needed for this version. A single process owns all active rooms; restarting it loses live room state. Guest mode is local development only. Use TLS, WSS, explicit origin configuration, one worker, abuse controls and load testing before public deployment. No real alcohol/tobacco purchases or real money. All characters are fictional adults.
+
+## Tests
+```
+cd backend
+pip install -r requirements-dev.txt
+pytest -q
+cd ../frontend
+npm install
+npm run build
+```
+GitHub Actions runs these checks when enabled. A manual two-browser 3D smoke test is still required. Do not claim production readiness until testing on target devices.
+
+## Deployment
+Build frontend with npm run build and serve dist/ using Firebase Hosting or static hosting. Deploy backend as a long-running single-worker ASGI service with HTTPS/WSS; set VITE_API_URL to that backend URL at build time. Firebase Hosting alone cannot host the Python server. See .env examples.
